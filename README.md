@@ -41,6 +41,10 @@ Grammatical variants can be merged into one entry (Section 2 of the page). Choos
 
 Groups are kept as (gloss, transliteration) pairs, so they survive rebuilds. To keep them permanently, use **Export groups (JSON)** and save the file as `data/word_groups.json`, then rebuild. The build script embeds that file in the page. A word can belong to only one group. Groups are not saved between visits unless exported.
 
+## Concept Slots
+
+Section 3 of the page lists every word group as a **concept slot**, with its member words beneath it. Click a slot's name to add it to both graphs (reigns and dynasties), and click it again to remove it. The section can be collapsed with its heading.
+
 ## Method
 
 - **Texts:** 5,257. Each text carries its genre (`$Genre`) and its period.

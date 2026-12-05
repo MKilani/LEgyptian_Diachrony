@@ -1,3 +1,116 @@
 {
-  "groups": []
+  "groups": [
+    {
+      "name": "hand_1",
+      "members": [
+        [
+          "main",
+          "ḏr.t"
+        ],
+        [
+          "main",
+          "ḏr.ty"
+        ],
+        [
+          "main",
+          "ḏr.wt"
+        ]
+      ]
+    },
+    {
+      "name": "hand_2",
+      "members": [
+        [
+          "bras",
+          "ḏnḥ"
+        ]
+      ]
+    },
+    {
+      "name": "hand_3",
+      "members": [
+        [
+          "bras",
+          "gbꜣ"
+        ],
+        [
+          "bras",
+          "gbꜣ.wy"
+        ]
+      ]
+    },
+    {
+      "name": "hand_4",
+      "members": [
+        [
+          "bras",
+          "ꜥ"
+        ],
+        [
+          "bras",
+          "ꜥ.w"
+        ],
+        [
+          "bras",
+          "ꜥ.wy"
+        ]
+      ]
+    },
+    {
+      "name": "hand_5",
+      "members": [
+        [
+          "paume de la main",
+          "kp"
+        ],
+        [
+          "paume de la main",
+          "kp.w"
+        ]
+      ]
+    },
+    {
+      "name": "head_1",
+      "members": [
+        [
+          "tête",
+          "ḏꜣḏꜣ"
+        ],
+        [
+          "tête",
+          "ḏꜣḏꜣ.w"
+        ]
+      ]
+    },
+    {
+      "name": "head_2",
+      "members": [
+        [
+          "tête",
+          "tbn"
+        ],
+        [
+          "tête ; devant",
+          "tbn.t"
+        ]
+      ]
+    },
+    {
+      "name": "head_3",
+      "members": [
+        [
+          "tête, début",
+          "tp.t"
+        ],
+        [
+          "tête, solution",
+          "tp"
+        ],
+        [
+          "tête, solution",
+          "tp.w"
+        ]
+      ]
+    }
+  ]
 }

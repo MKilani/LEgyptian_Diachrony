@@ -44,6 +44,12 @@
   .group { border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin:8px 0; }
   .group-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
   .group-head strong { font-size:.98rem; }
+  details.slots > summary { cursor:pointer; list-style:revert; padding:2px 0; }
+  details.slots > summary h2 { display:inline; }
+  .slot-name { font:inherit; font-weight:600; font-size:1rem; background:none; color:var(--fg); border:1px solid transparent; border-radius:6px; padding:3px 8px; cursor:pointer; }
+  .slot-name:hover { border-color:var(--line); background:var(--chip); }
+  .slot-name.on { background:#2563eb; color:#fff; border-color:#2563eb; }
+  .slot-words { font-size:.88rem; color:var(--muted); margin:4px 0 0 2px; line-height:1.5; }
   .ver { color:var(--muted); font-size:.8rem; font-weight:normal; }
   footer.ver { display:block; margin-top:24px; border-top:1px solid var(--line); padding-top:8px; }
 </style>
@@ -82,7 +88,6 @@
     <button id="g-pending-clear">Clear words</button>
   </div>
   <p class="msg" id="g-msg"></p>
-  <div id="g-list"></div>
   <div class="controls">
     <button id="g-export">Export groups (JSON)</button>
     <button id="g-import-btn">Import groups (JSON)</button>
@@ -91,18 +96,26 @@
 </section>
 
 <section>
-  <h2>3. Display options</h2>
+  <details class="slots" id="concept-slots" open>
+    <summary><h2>3. Concept Slots</h2></summary>
+    <p class="note">Each slot is a group of words expressing one concept, with the words it contains listed beneath it. Click a slot's name to add it to both graphs (reigns and dynasties); click it again to remove it. Use the × to take a word out of a slot.</p>
+    <div id="g-list"></div>
+  </details>
+</section>
+
+<section>
+  <h2>4. Display options</h2>
   <div class="options">
     <span class="opt-title">Percentage of</span>
     <label><input type="radio" name="denom" value="period" checked> all tokens in the period</label>
     <label><input type="radio" name="denom" value="selected"> the selected words only</label>
-    <label><input type="checkbox" id="sync"> mirror the word selection between graphs 4 and 5</label>
+    <label><input type="checkbox" id="sync"> mirror the word selection between graphs 5 and 6</label>
   </div>
   <p class="note">"Selected words only" divides each word by the combined occurrences of all words selected in that graph, so the selected words add up to 100% in each column.</p>
 </section>
 
 <section>
-  <h2>4. Reigns</h2>
+  <h2>5. Reigns</h2>
   <p class="note">Columns are in approximate chronological order. Above each column: number of texts and tokens for the current genre selection. Columns with no tokens are left blank.</p>
   <div class="controls">
     <div class="picker"><input type="search" id="r-search" placeholder="Search and add a word…" autocomplete="off"><div class="dropdown" id="r-dropdown"></div></div>
@@ -113,7 +126,7 @@
 </section>
 
 <section>
-  <h2>5. Dynasties</h2>
+  <h2>6. Dynasties</h2>
   <p class="note">Each dynasty column combines the texts dated to that dynasty with the texts dated to its kings (e.g. Ramsès II counts toward the 19e). Two-dynasty intervals (17e–18e, 18e–19e, 19e–20e, 20e–21e) contain only the texts dated to the interval. Same header and selection behaviour as above.</p>
   <div class="controls">
     <div class="picker"><input type="search" id="d-search" placeholder="Search and add a word…" autocomplete="off"><div class="dropdown" id="d-dropdown"></div></div>
@@ -363,6 +376,7 @@ function refresh(kind) {
   chart.update();
   renderChips(kind);
   renderDropdown(kind);
+  renderGroups();
 }
 
 function renderChips(kind) {
@@ -484,36 +498,53 @@ function renderPending() {
     c.appendChild(b); box.appendChild(c);
   });
 }
+function slotOn(gid) { return CHARTS.r.selected.includes(gid) && CHARTS.d.selected.includes(gid); }
+function toggleSlot(gid) {
+  const on = slotOn(gid);
+  for (const kind of ['r', 'd']) {
+    const st = CHARTS[kind];
+    if (on) st.selected = st.selected.filter(x => x !== gid);
+    else if (!st.selected.includes(gid)) st.selected.push(gid);
+  }
+  refresh('r'); refresh('d');
+}
 function renderGroups() {
   const list = document.getElementById('g-list');
+  if (!list) return;
   list.innerHTML = '';
   if (!GROUPS.length) {
-    const e = document.createElement('p'); e.className = 'note'; e.textContent = 'No groups yet.'; list.appendChild(e); return;
+    const e = document.createElement('p'); e.className = 'note';
+    e.textContent = 'No slots yet. Create a group in section 2 and it will appear here.';
+    list.appendChild(e); return;
   }
   GROUPS.forEach(g => {
     const box = document.createElement('div'); box.className = 'group';
     const head = document.createElement('div'); head.className = 'group-head';
+    const name = document.createElement('button');
+    name.className = 'slot-name' + (slotOn(g.id) ? ' on' : '');
+    name.textContent = g.name;
+    name.title = slotOn(g.id) ? 'Remove from both graphs' : 'Add to both graphs';
+    name.addEventListener('click', () => toggleSlot(g.id));
     const total = g.members.reduce((s, m) => s + CORPUS_TOTAL[m], 0);
-    const name = document.createElement('strong'); name.textContent = g.name;
     const info = document.createElement('span'); info.className = 'summary';
     info.textContent = `${g.members.length} form(s) · ${fmt(total)} occurrences in the corpus`;
-    const del = document.createElement('button'); del.textContent = 'Delete group';
+    const del = document.createElement('button'); del.textContent = 'Delete slot';
     del.addEventListener('click', () => { GROUPS = GROUPS.filter(x => x.id !== g.id); applyGroups([]); });
     head.append(name, info, del);
     box.appendChild(head);
-    const chips = document.createElement('div'); chips.className = 'chips'; chips.style.marginTop = '6px';
+    const words = document.createElement('div'); words.className = 'chips'; words.style.marginTop = '6px';
     g.members.forEach(m => {
       const c = document.createElement('span'); c.className = 'chip';
       c.appendChild(document.createTextNode(labelOf(m)));
-      const b = document.createElement('button'); b.textContent = '×'; b.title = 'Remove from group';
+      const b = document.createElement('button'); b.textContent = '×'; b.title = 'Remove from slot';
       b.addEventListener('click', () => {
         g.members = g.members.filter(x => x !== m);
         if (!g.members.length) GROUPS = GROUPS.filter(x => x.id !== g.id);
         applyGroups([]);
       });
-      c.appendChild(b); chips.appendChild(c);
+      c.appendChild(b); words.appendChild(c);
     });
-    box.appendChild(chips);
+    box.appendChild(words);
     list.appendChild(box);
   });
 }

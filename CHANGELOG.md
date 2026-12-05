@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. Versions follow [semantic versioning](https://semver.org/): MAJOR for changes that alter the data or method, MINOR for new features, PATCH for fixes. The version lives in `VERSION` and is shown on the page.
 
+## 0.5.0
+
+- New collapsible section "3. Concept Slots" listing each word group and its member words.
+- Clicking a slot's name adds it to both graphs, or removes it if it is already there.
+- Sections renumbered: 4 Display options, 5 Reigns, 6 Dynasties.
+
 ## 0.4.0
 
 - Word groups: merge grammatical variants into one entry. Groups are created on the page, counted as one word in both graphs, and can be exported to and imported from JSON (`data/word_groups.json`, embedded at build time).
