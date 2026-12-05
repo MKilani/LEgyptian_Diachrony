@@ -41,7 +41,7 @@ python scripts/build.py
 - **Words:** a word is a pair of transliteration and French gloss (`word_transl`), shown as `gloss : transliteration`, e.g. `sortir : pr` and `sortir : prj.t`. There are 17,180 such pairs. Tokens with no gloss appear as `— : transliteration`.
 - **Tokens:** each row with a transliteration is one token. Lacuna markers and sentence notes are not counted.
 - **Reigns:** texts whose `$Date` is a king's name (46 reigns), in approximate chronological order.
-- **Dynasties:** single dynasties (17e–26e) and two-dynasty intervals (17e–18e, 18e–19e, 19e–20e, 20e–21e), in the order 17e, 17e–18e, 18e, …, 26e.
+- **Dynasties:** each dynasty column (17e, 17e–18e, 18e, …, 26e) combines (a) the texts dated directly to that dynasty and (b) the texts dated to its kings, using the mapping in `scripts/prepare_data.py` (`REIGN_DYNASTY`). Two-dynasty interval columns contain only the texts dated to the interval. The 24e column holds only Tefnakht's texts, since no text is dated directly to the 24th dynasty.
 - **Excluded from the charts:** texts dated to "Nouvel Empire", "Basse époque", "Ptolémés" or similar, and texts with unknown dates. They still count toward the genre totals.
 - **Value plotted:** occurrences of a word in a period ÷ tokens in that period × 100. Periods with no tokens under the current genre selection are left blank.
 

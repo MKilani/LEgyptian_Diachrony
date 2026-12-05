@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. Versions follow [semantic versioning](https://semver.org/): MAJOR for changes that alter the data or method, MINOR for new features, PATCH for fixes. The version lives in `VERSION` and is shown on the page.
 
+## 0.3.0
+
+- Dynasty columns now include the texts dated to each dynasty's kings. Each reign is mapped to its dynasty in `REIGN_DYNASTY` (scripts/prepare_data.py).
+- Added a 24e column (Tefnakht).
+- Two-dynasty interval columns still contain only texts dated to the interval.
+
 ## 0.2.0
 
 - Display option: percentages can be computed over all tokens in the period (default) or over the combined occurrences of the selected words only, so the selected words sum to 100% in each column.
