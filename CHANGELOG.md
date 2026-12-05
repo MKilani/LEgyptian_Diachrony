@@ -2,6 +2,10 @@
 
 All notable changes are recorded here. Versions follow [semantic versioning](https://semver.org/): MAJOR for changes that alter the data or method, MINOR for new features, PATCH for fixes. The version lives in `VERSION` and is shown on the page.
 
+## 0.5.1
+
+- Added the first word groups (hand_1–hand_5, head_1–head_3; 8 groups, 18 forms) to `data/word_groups.json`, embedded in the page at build time.
+
 ## 0.5.0
 
 - New collapsible section "3. Concept Slots" listing each word group and its member words.
