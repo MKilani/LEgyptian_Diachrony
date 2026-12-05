@@ -1,0 +1,12 @@
+# Changelog
+
+All notable changes are recorded here. Versions follow [semantic versioning](https://semver.org/): MAJOR for changes that alter the data or method, MINOR for new features, PATCH for fixes. The version lives in `VERSION` and is shown on the page.
+
+## 0.1.0
+
+- First public version.
+- Word frequency by period for reigns (46 slots) and dynasties (13 slots: single dynasties and two-dynasty intervals in the order 17e, 17e–18e, 18e, …).
+- Words are (French gloss, transliteration) pairs, 17,180 entries, shown as `gloss : transliteration` and sorted French-first.
+- Genre filter from `$Genre` in the metadata (44 genres); both charts recompute in the browser.
+- Column headers show texts and tokens per period under the current selection.
+- GitHub Pages deployment via GitHub Actions.

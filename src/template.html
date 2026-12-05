@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word frequency by period</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root { color-scheme: light dark; --fg:#1d1d1f; --bg:#fff; --muted:#666; --line:#d7d7d7; --chip:#f1f1f4; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --fg:#e8e8ea; --bg:#17171a; --muted:#9a9aa3; --line:#3a3a42; --chip:#26262c; } }
+  :root[data-theme="dark"] { --fg:#e8e8ea; --bg:#17171a; --muted:#9a9aa3; --line:#3a3a42; --chip:#26262c; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--fg); padding:20px; box-sizing:border-box; }
+  h1 { font-size:1.5rem; margin:0 0 4px; }
+  h2 { font-size:1.15rem; margin:0 0 6px; }
+  p.lead { color:var(--muted); margin:4px 0 16px; font-size:.92rem; line-height:1.45; max-width:900px; }
+  section { border-top:1px solid var(--line); padding:18px 0; }
+  .genre-panel { border:1px solid var(--line); border-radius:8px; padding:12px; }
+  .genre-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+  .summary { font-size:.9rem; color:var(--muted); }
+  .genre-list { margin-top:10px; max-height:220px; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:2px 12px; }
+  .genre-list label { font-size:.88rem; display:flex; gap:6px; align-items:center; padding:2px 0; cursor:pointer; }
+  .genre-list .n { color:var(--muted); margin-left:auto; font-variant-numeric:tabular-nums; }
+  input[type=search], input[type=text] { font:inherit; padding:7px 10px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); min-width:240px; }
+  button { font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:6px; background:var(--chip); color:var(--fg); cursor:pointer; }
+  .picker { position:relative; display:inline-block; }
+  .dropdown { position:absolute; top:100%; left:0; right:0; z-index:20; max-height:300px; overflow-y:auto; background:var(--bg); border:1px solid var(--line); border-radius:6px; margin-top:2px; box-shadow:0 6px 18px rgba(0,0,0,.15); display:none; min-width:300px; }
+  .dropdown.open { display:block; }
+  .dropdown div { padding:6px 10px; cursor:pointer; display:flex; justify-content:space-between; gap:12px; font-size:.92rem; }
+  .dropdown div.active, .dropdown div:hover { background:var(--chip); }
+  .dropdown .c { color:var(--muted); font-variant-numeric:tabular-nums; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:10px 0; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; min-height:28px; margin-bottom:8px; }
+  .chip { display:inline-flex; align-items:center; gap:6px; background:var(--chip); border:1px solid var(--line); border-radius:999px; padding:3px 6px 3px 8px; font-size:.9rem; }
+  .chip .dot { width:10px; height:10px; border-radius:50%; display:inline-block; }
+  .chip button { border:none; background:none; padding:0 4px; font-size:1rem; line-height:1; color:var(--muted); }
+  .note { font-size:.82rem; color:var(--muted); margin:4px 0 8px; }
+  .chartwrap { overflow-x:auto; border:1px solid var(--line); border-radius:8px; padding:6px; }
+  .chartinner { position:relative; height:480px; }
+  .empty { color:var(--muted); font-size:.9rem; padding:8px 0; }
+  .ver { color:var(--muted); font-size:.8rem; font-weight:normal; }
+  footer.ver { display:block; margin-top:24px; border-top:1px solid var(--line); padding-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Word frequency by period <small class="ver">v__VERSION__</small></h1>
+  <p class="lead">Words are entries of the form <em>French gloss : transliteration</em> (e.g. <em>sortir : pr</em>, <em>sortir : prj.t</em>), listed French-first. Every figure on this page is computed in your browser from the per-text word counts. Choose which genres to include, then choose words to plot. Values are the share of a period's tokens (occurrences ÷ tokens in that period), so periods of different sizes can be compared.</p>
+</header>
+
+<section>
+  <h2>1. Genre filter</h2>
+  <div class="genre-panel">
+    <div class="genre-head">
+      <div class="summary" id="genre-summary"></div>
+      <div class="controls" style="margin:0">
+        <input type="search" id="genre-search" placeholder="Filter genres…">
+        <button id="genre-all">All</button>
+        <button id="genre-none">None</button>
+      </div>
+    </div>
+    <div class="genre-list" id="genre-list"></div>
+  </div>
+</section>
+
+<section>
+  <h2>2. Reigns</h2>
+  <p class="note">Columns are in approximate chronological order. Above each column: number of texts and tokens for the current genre selection. Columns with no tokens are left blank.</p>
+  <div class="controls">
+    <div class="picker"><input type="search" id="r-search" placeholder="Search and add a word…" autocomplete="off"><div class="dropdown" id="r-dropdown"></div></div>
+    <button id="r-clear">Clear words</button>
+  </div>
+  <div class="chips" id="r-chips"></div>
+  <div class="chartwrap" id="r-wrap"><div class="chartinner" id="r-inner"><canvas id="r-canvas"></canvas></div></div>
+</section>
+
+<section>
+  <h2>3. Dynasties</h2>
+  <p class="note">Single dynasties and two-dynasty intervals, interleaved (17e, 17e–18e, 18e, …). Same header and selection behaviour as above.</p>
+  <div class="controls">
+    <div class="picker"><input type="search" id="d-search" placeholder="Search and add a word…" autocomplete="off"><div class="dropdown" id="d-dropdown"></div></div>
+    <button id="d-clear">Clear words</button>
+  </div>
+  <div class="chips" id="d-chips"></div>
+  <div class="chartwrap" id="d-wrap"><div class="chartinner" id="d-inner"><canvas id="d-canvas"></canvas></div></div>
+</section>
+
+<script>
+const DATA = __DATA__;
+</script>
+
+<script>
+/*CORE_START*/
+// Pure calculation: no DOM access. Works in browser and in Node for testing.
+function selectTexts(data, genreSet) {
+  return data.texts.filter(t => genreSet.has(t.g));
+}
+// kind: 'r' (reigns) or 'd' (dynasties)
+function aggregate(data, genreSet, kind) {
+  const nSlots = data.slots[kind].length;
+  const tokens = new Array(nSlots).fill(0);
+  const texts = new Array(nSlots).fill(0);
+  const wc = new Map();     // wordId -> Array(nSlots) of occurrence counts
+  const total = new Map();  // wordId -> total occurrences in this selection
+  for (const t of data.texts) {
+    if (!genreSet.has(t.g)) continue;
+    const s = kind === 'r' ? t.r : t.d;
+    if (s < 0) continue;
+    tokens[s] += t.n;
+    texts[s] += 1;
+    const p = t.p;
+    for (let j = 0; j < p.length; j += 2) {
+      const w = p[j], c = p[j + 1];
+      let arr = wc.get(w);
+      if (!arr) { arr = new Array(nSlots).fill(0); wc.set(w, arr); }
+      arr[s] += c;
+      total.set(w, (total.get(w) || 0) + c);
+    }
+  }
+  return { tokens, texts, wc, total };
+}
+// share of period tokens, in percent; null when the slot has no tokens under this selection
+function shareSeries(agg, wordId) {
+  const arr = agg.wc.get(wordId) || new Array(agg.tokens.length).fill(0);
+  const pct = arr.map((c, i) => agg.tokens[i] > 0 ? (c / agg.tokens[i]) * 100 : null);
+  return { pct, counts: arr };
+}
+/*CORE_END*/
+</script>
+
+<script>
+// ---------- UI ----------
+const ALL_GENRES = new Set(DATA.genres.map((_, i) => i));
+const genreSel = new Set(ALL_GENRES);
+const CHARTS = {};
+
+function norm(s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+function fmt(n) { return n.toLocaleString('en-US'); }
+function labelOf(w) { const [g, tr] = DATA.vocab[w]; return `${g ?? '—'} : ${tr}`; }
+// French-first ordering: by gloss (accent- and case-insensitive), then transliteration; no-gloss last
+const COLL = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
+const RANK = (() => {
+  const idx = DATA.vocab.map((_, i) => i);
+  idx.sort((a, b) => {
+    const [ga, ta] = DATA.vocab[a], [gb, tb] = DATA.vocab[b];
+    if ((ga == null) !== (gb == null)) return ga == null ? 1 : -1;
+    return (ga == null ? 0 : COLL.compare(ga, gb)) || COLL.compare(ta, tb);
+  });
+  const r = new Array(idx.length); idx.forEach((v, i) => r[v] = i); return r;
+})();
+const PALETTE_HUE = i => (i * 137.508) % 360;
+const colorFor = i => `hsl(${PALETTE_HUE(i).toFixed(1)}, 65%, 45%)`;
+
+function renderGenres() {
+  const list = document.getElementById('genre-list');
+  const q = norm(document.getElementById('genre-search').value.trim());
+  // corpus-wide counts per genre (independent of the current selection)
+  const nTexts = DATA.genres.map(() => 0), nTok = DATA.genres.map(() => 0);
+  for (const t of DATA.texts) { nTexts[t.g]++; nTok[t.g] += t.n; }
+  list.innerHTML = '';
+  DATA.genres.forEach((g, i) => {
+    if (q && !norm(g).includes(q)) return;
+    const lab = document.createElement('label');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = genreSel.has(i);
+    cb.addEventListener('change', () => { cb.checked ? genreSel.add(i) : genreSel.delete(i); onGenreChange(); });
+    lab.appendChild(cb);
+    lab.appendChild(document.createTextNode(g));
+    const n = document.createElement('span'); n.className = 'n';
+    n.textContent = `${nTexts[i]} texts`;
+    lab.appendChild(n);
+    list.appendChild(lab);
+  });
+  updateGenreSummary();
+}
+
+function updateGenreSummary() {
+  let tx = 0, tok = 0;
+  for (const t of selectTexts(DATA, genreSel)) { tx++; tok += t.n; }
+  document.getElementById('genre-summary').textContent =
+    `${genreSel.size} of ${DATA.genres.length} genres selected · ${fmt(tx)} texts · ${fmt(tok)} tokens`;
+}
+
+function onGenreChange() {
+  updateGenreSummary();
+  for (const kind of ['r', 'd']) refresh(kind);
+}
+
+// ---- chart with column header plugin ----
+function headerPlugin(kind) {
+  return {
+    id: 'colHeads',
+    afterDraw(chart) {
+      const st = CHARTS[kind]; if (!st || !st.agg) return;
+      const { ctx, scales: { x } } = chart;
+      ctx.save();
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = getComputedStyle(document.body).color;
+      st.agg.tokens.forEach((tok, i) => {
+        const px = x.getPixelForValue(i);
+        ctx.fillText(`${fmt(st.agg.texts[i])} texts`, px, 14);
+        ctx.fillText(`${fmt(tok)} tokens`, px, 30);
+      });
+      ctx.restore();
+    }
+  };
+}
+
+function ensureChart(kind) {
+  const st = CHARTS[kind];
+  if (st.chart) return st.chart;
+  const labels = DATA.slots[kind === 'r' ? 'r' : 'd'];
+  st.chart = new Chart(document.getElementById(st.canvas).getContext('2d'), {
+    type: 'line',
+    data: { labels, datasets: [] },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      layout: { padding: { top: 40 } },
+      interaction: { mode: 'nearest', intersect: false },
+      scales: {
+        x: { ticks: { autoSkip: false, maxRotation: 60, minRotation: 45 } },
+        y: { beginAtZero: true, title: { display: true, text: '% of period tokens' } }
+      },
+      plugins: {
+        legend: { position: 'bottom' },
+        tooltip: { callbacks: {
+          label(ctx) {
+            const v = ctx.parsed.y;
+            const c = ctx.dataset.counts[ctx.dataIndex];
+            if (v === null) return `${ctx.dataset.label}: no tokens in this slot`;
+            return `${ctx.dataset.label}: ${v.toFixed(3)}% (${fmt(c)} occurrences)`;
+          }
+        } }
+      }
+    },
+    plugins: [headerPlugin(kind)]
+  });
+  return st.chart;
+}
+
+function refresh(kind) {
+  const st = CHARTS[kind];
+  st.agg = aggregate(DATA, genreSel, kind);
+  const n = DATA.slots[kind].length;
+  document.getElementById(st.inner).style.width = Math.max(document.getElementById(st.wrap).clientWidth, n * 92 + 120) + 'px';
+  const chart = ensureChart(kind);
+  chart.data.datasets = st.selected.map((wid, k) => {
+    const s = shareSeries(st.agg, wid);
+    return {
+      label: labelOf(wid), data: s.pct, counts: s.counts,
+      borderColor: colorFor(k), backgroundColor: colorFor(k),
+      pointRadius: 4, borderWidth: 2, spanGaps: false, tension: 0
+    };
+  });
+  chart.update();
+  renderChips(kind);
+  renderDropdown(kind);
+}
+
+function renderChips(kind) {
+  const st = CHARTS[kind];
+  const box = document.getElementById(st.chips);
+  box.innerHTML = '';
+  if (!st.selected.length) {
+    const e = document.createElement('span'); e.className = 'empty';
+    e.textContent = 'No words selected. Search above and click a word to add it.';
+    box.appendChild(e); return;
+  }
+  st.selected.forEach((wid, k) => {
+    const c = document.createElement('span'); c.className = 'chip';
+    const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = colorFor(k);
+    c.appendChild(dot);
+    c.appendChild(document.createTextNode(labelOf(wid)));
+    const b = document.createElement('button'); b.textContent = '×'; b.title = 'Remove';
+    b.addEventListener('click', () => { st.selected.splice(k, 1); refresh(kind); });
+    c.appendChild(b);
+    box.appendChild(c);
+  });
+}
+
+// dropdown of words attested in the current selection, most frequent first
+function renderDropdown(kind) {
+  const st = CHARTS[kind];
+  const dd = document.getElementById(st.dropdown);
+  if (!dd.classList.contains('open')) return;
+  const q = norm(document.getElementById(st.search).value.trim());
+  const cands = [];
+  for (const [wid, tot] of st.agg.total) {
+    if (st.selected.includes(wid)) continue;
+    const [g, tr] = DATA.vocab[wid];
+    if (q && !((g && norm(g).includes(q)) || norm(tr).includes(q))) continue;
+    cands.push([wid, tot]);
+  }
+  cands.sort((a, b) => RANK[a[0]] - RANK[b[0]]);
+  dd.innerHTML = '';
+  const shown = cands.slice(0, 150);
+  if (!shown.length) {
+    const e = document.createElement('div'); e.textContent = 'No matching words in this selection';
+    e.style.cursor = 'default'; dd.appendChild(e);
+  }
+  shown.forEach(([wid, tot], idx) => {
+    const row = document.createElement('div');
+    if (idx === st.active) row.classList.add('active');
+    row.innerHTML = '';
+    const a = document.createElement('span'); a.textContent = labelOf(wid);
+    const b = document.createElement('span'); b.className = 'c'; b.textContent = fmt(tot) + ' occ.';
+    row.appendChild(a); row.appendChild(b);
+    row.addEventListener('mousedown', e => { e.preventDefault(); addWord(kind, wid); });
+    dd.appendChild(row);
+  });
+  if (cands.length > 150) {
+    const more = document.createElement('div'); more.style.color = 'var(--muted)';
+    more.textContent = `${fmt(cands.length - 150)} more — type to narrow`;
+    dd.appendChild(more);
+  }
+  st.shownIds = shown.map(s => s[0]);
+}
+
+function addWord(kind, wid) {
+  const st = CHARTS[kind];
+  if (!st.selected.includes(wid)) st.selected.push(wid);
+  const input = document.getElementById(st.search);
+  input.value = ''; st.active = 0;
+  refresh(kind);
+  input.focus();
+}
+
+function wireSearch(kind) {
+  const st = CHARTS[kind];
+  const input = document.getElementById(st.search);
+  const dd = document.getElementById(st.dropdown);
+  const open = () => { dd.classList.add('open'); st.active = 0; renderDropdown(kind); };
+  input.addEventListener('focus', open);
+  input.addEventListener('input', () => { st.active = 0; open(); });
+  input.addEventListener('blur', () => dd.classList.remove('open'));
+  input.addEventListener('keydown', e => {
+    const n = (st.shownIds || []).length;
+    if (e.key === 'ArrowDown') { st.active = Math.min(st.active + 1, n - 1); renderDropdown(kind); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { st.active = Math.max(st.active - 1, 0); renderDropdown(kind); e.preventDefault(); }
+    else if (e.key === 'Enter' && n) { addWord(kind, st.shownIds[st.active]); }
+    else if (e.key === 'Escape') { dd.classList.remove('open'); input.blur(); }
+  });
+  document.getElementById(st.clear).addEventListener('click', () => { st.selected = []; refresh(kind); });
+}
+
+CHARTS.r = { canvas:'r-canvas', inner:'r-inner', wrap:'r-wrap', chips:'r-chips', search:'r-search', dropdown:'r-dropdown', clear:'r-clear', selected:[], agg:null, chart:null, active:0, shownIds:[] };
+CHARTS.d = { canvas:'d-canvas', inner:'d-inner', wrap:'d-wrap', chips:'d-chips', search:'d-search', dropdown:'d-dropdown', clear:'d-clear', selected:[], agg:null, chart:null, active:0, shownIds:[] };
+
+document.getElementById('genre-search').addEventListener('input', renderGenres);
+document.getElementById('genre-all').addEventListener('click', () => { ALL_GENRES.forEach(i => genreSel.add(i)); renderGenres(); onGenreChange(); });
+document.getElementById('genre-none').addEventListener('click', () => { genreSel.clear(); renderGenres(); onGenreChange(); });
+wireSearch('r'); wireSearch('d');
+renderGenres();
+refresh('r'); refresh('d');
+window.addEventListener('resize', () => { refresh('r'); refresh('d'); });
+</script>
+<footer class="ver">LEgyptian_Diachrony v__VERSION__</footer>
+</body>
+</html>
