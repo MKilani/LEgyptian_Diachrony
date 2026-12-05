@@ -40,6 +40,10 @@
   .options { display:flex; flex-wrap:wrap; gap:6px 18px; align-items:center; font-size:.92rem; }
   .options label { display:inline-flex; gap:6px; align-items:center; cursor:pointer; }
   .opt-title { color:var(--muted); }
+  .msg { color:var(--muted); font-size:.88rem; min-height:1.2em; margin:6px 0; }
+  .group { border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin:8px 0; }
+  .group-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+  .group-head strong { font-size:.98rem; }
   .ver { color:var(--muted); font-size:.8rem; font-weight:normal; }
   footer.ver { display:block; margin-top:24px; border-top:1px solid var(--line); padding-top:8px; }
 </style>
@@ -66,18 +70,39 @@
 </section>
 
 <section>
-  <h2>2. Display options</h2>
+  <h2>2. Word groups</h2>
+  <p class="note">Merge grammatical variants into one word. A group is counted as a single entry in both graphs and dropdowns. A word can belong to one group only. Export the groups to a JSON file and commit it as <code>data/word_groups.json</code> to keep them.</p>
+  <div class="controls">
+    <div class="picker"><input type="search" id="g-search" placeholder="Search a word to add to a new group…" autocomplete="off"><div class="dropdown" id="g-dropdown"></div></div>
+  </div>
+  <div class="chips" id="g-pending"></div>
+  <div class="controls">
+    <input type="text" id="g-name" placeholder="Group name, e.g. sortir">
+    <button id="g-create">Create group</button>
+    <button id="g-pending-clear">Clear words</button>
+  </div>
+  <p class="msg" id="g-msg"></p>
+  <div id="g-list"></div>
+  <div class="controls">
+    <button id="g-export">Export groups (JSON)</button>
+    <button id="g-import-btn">Import groups (JSON)</button>
+    <input type="file" id="g-import" accept="application/json" hidden>
+  </div>
+</section>
+
+<section>
+  <h2>3. Display options</h2>
   <div class="options">
     <span class="opt-title">Percentage of</span>
     <label><input type="radio" name="denom" value="period" checked> all tokens in the period</label>
     <label><input type="radio" name="denom" value="selected"> the selected words only</label>
-    <label><input type="checkbox" id="sync"> mirror the word selection between graphs 3 and 4</label>
+    <label><input type="checkbox" id="sync"> mirror the word selection between graphs 4 and 5</label>
   </div>
   <p class="note">"Selected words only" divides each word by the combined occurrences of all words selected in that graph, so the selected words add up to 100% in each column.</p>
 </section>
 
 <section>
-  <h2>3. Reigns</h2>
+  <h2>4. Reigns</h2>
   <p class="note">Columns are in approximate chronological order. Above each column: number of texts and tokens for the current genre selection. Columns with no tokens are left blank.</p>
   <div class="controls">
     <div class="picker"><input type="search" id="r-search" placeholder="Search and add a word…" autocomplete="off"><div class="dropdown" id="r-dropdown"></div></div>
@@ -88,7 +113,7 @@
 </section>
 
 <section>
-  <h2>4. Dynasties</h2>
+  <h2>5. Dynasties</h2>
   <p class="note">Each dynasty column combines the texts dated to that dynasty with the texts dated to its kings (e.g. Ramsès II counts toward the 19e). Two-dynasty intervals (17e–18e, 18e–19e, 19e–20e, 20e–21e) contain only the texts dated to the interval. Same header and selection behaviour as above.</p>
   <div class="controls">
     <div class="picker"><input type="search" id="d-search" placeholder="Search and add a word…" autocomplete="off"><div class="dropdown" id="d-dropdown"></div></div>
@@ -100,6 +125,7 @@
 
 <script>
 const DATA = __DATA__;
+const DEFAULT_GROUPS = __GROUPS__;
 </script>
 
 <script>
@@ -109,7 +135,7 @@ function selectTexts(data, genreSet) {
   return data.texts.filter(t => genreSet.has(t.g));
 }
 // kind: 'r' (reigns) or 'd' (dynasties)
-function aggregate(data, genreSet, kind) {
+function aggregate(data, genreSet, kind, remap) {
   const nSlots = data.slots[kind].length;
   const tokens = new Array(nSlots).fill(0);
   const texts = new Array(nSlots).fill(0);
@@ -123,7 +149,7 @@ function aggregate(data, genreSet, kind) {
     texts[s] += 1;
     const p = t.p;
     for (let j = 0; j < p.length; j += 2) {
-      const w = p[j], c = p[j + 1];
+      const w = remap ? remap[p[j]] : p[j], c = p[j + 1];
       let arr = wc.get(w);
       if (!arr) { arr = new Array(nSlots).fill(0); wc.set(w, arr); }
       arr[s] += c;
@@ -160,7 +186,20 @@ let SYNC = false;            // mirror word selection between the two charts
 
 function norm(s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
 function fmt(n) { return n.toLocaleString('en-US'); }
-function labelOf(w) { const [g, tr] = DATA.vocab[w]; return `${g ?? '—'} : ${tr}`; }
+const V = DATA.vocab.length;   // number of base words; group ids start at V
+function labelOf(w) {
+  if (w >= V) { const g = GROUP_BY_ID.get(w); return `${g ? g.name : '?'} [group]`; }
+  const [g, tr] = DATA.vocab[w]; return `${g ?? '—'} : ${tr}`;
+}
+function wordText(w) { return w >= V ? [GROUP_BY_ID.get(w)?.name ?? '', ''] : DATA.vocab[w]; }
+// sorting: French gloss first, then transliteration; words without a gloss last
+function cmpWords(a, b) {
+  const [ga, ta] = wordText(a), [gb, tb] = wordText(b);
+  const na = ga == null, nb = gb == null;
+  if (na !== nb) return na ? 1 : -1;
+  if (!na) { const c = COLL.compare(ga, gb); if (c) return c; }
+  return COLL.compare(ta, tb);
+}
 // French-first ordering: by gloss (accent- and case-insensitive), then transliteration; no-gloss last
 const COLL = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
 const RANK = (() => {
@@ -172,6 +211,46 @@ const RANK = (() => {
   });
   const r = new Array(idx.length); idx.forEach((v, i) => r[v] = i); return r;
 })();
+// ---------- word groups ----------
+const VOCAB_INDEX = new Map(DATA.vocab.map(([g, t], i) => [(g == null ? '' : g) + '\u0001' + t, i]));
+const CORPUS_TOTAL = new Array(V).fill(0);
+for (const t of DATA.texts) { const p = t.p; for (let j = 0; j < p.length; j += 2) CORPUS_TOTAL[p[j]] += p[j + 1]; }
+let GROUPS = [];                 // {id, name, members: [base word ids]}
+let GROUP_BY_ID = new Map();
+let REMAP = Int32Array.from({ length: V }, (_, i) => i);   // base word id -> canonical id (its group id, or itself)
+let NEXT_GID = 0;
+let PENDING = [];                // words being collected for a new group
+function rebuildGroups() {
+  GROUP_BY_ID = new Map(GROUPS.map(g => [g.id, g]));
+  REMAP = new Int32Array(V);
+  for (let i = 0; i < V; i++) REMAP[i] = i;
+  for (const g of GROUPS) for (const m of g.members) REMAP[m] = g.id;
+}
+const canon = w => (w < V ? REMAP[w] : w);
+const validWord = w => (w < V || GROUP_BY_ID.has(w));
+function groupOf(w) { const id = REMAP[w]; return id >= V ? GROUP_BY_ID.get(id) : null; }
+// load [{name, members: [[gloss|null, translit], ...]}]; returns warnings
+function loadGroups(list) {
+  const messages = [], used = new Set();
+  GROUPS = [];
+  for (const grp of list) {
+    const ids = [];
+    for (const [g, tr] of grp.members || []) {
+      const i = VOCAB_INDEX.get((g == null ? '' : g) + '\u0001' + tr);
+      const label = `${g ?? '—'} : ${tr}`;
+      if (i === undefined) { messages.push(`not found in corpus: ${label}`); continue; }
+      if (used.has(i)) { messages.push(`already in another group: ${label}`); continue; }
+      used.add(i); ids.push(i);
+    }
+    if (ids.length) GROUPS.push({ id: V + NEXT_GID++, name: grp.name || 'group', members: ids });
+  }
+  rebuildGroups();
+  return messages;
+}
+function groupsForExport() {
+  return { groups: GROUPS.map(g => ({ name: g.name, members: g.members.map(m => DATA.vocab[m]) })) };
+}
+
 const PALETTE_HUE = i => (i * 137.508) % 360;
 const colorFor = i => `hsl(${PALETTE_HUE(i).toFixed(1)}, 65%, 45%)`;
 
@@ -265,7 +344,8 @@ function ensureChart(kind) {
 
 function refresh(kind) {
   const st = CHARTS[kind];
-  st.agg = aggregate(DATA, genreSel, kind);
+  st.selected = [...new Set(st.selected.map(canon))].filter(validWord);
+  st.agg = aggregate(DATA, genreSel, kind, REMAP);
   const n = DATA.slots[kind].length;
   document.getElementById(st.inner).style.width = Math.max(document.getElementById(st.wrap).clientWidth, n * 92 + 120) + 'px';
   const chart = ensureChart(kind);
@@ -315,11 +395,11 @@ function renderDropdown(kind) {
   const cands = [];
   for (const [wid, tot] of st.agg.total) {
     if (st.selected.includes(wid)) continue;
-    const [g, tr] = DATA.vocab[wid];
+    const [g, tr] = wordText(wid);
     if (q && !((g && norm(g).includes(q)) || norm(tr).includes(q))) continue;
     cands.push([wid, tot]);
   }
-  cands.sort((a, b) => RANK[a[0]] - RANK[b[0]]);
+  cands.sort((a, b) => cmpWords(a[0], b[0]));
   dd.innerHTML = '';
   const shown = cands.slice(0, 150);
   if (!shown.length) {
@@ -388,18 +468,154 @@ function wireSearch(kind) {
   document.getElementById(st.clear).addEventListener('click', () => { st.selected = []; refresh(kind); syncFrom(kind); });
 }
 
+function setGroupMsg(text) { document.getElementById('g-msg').textContent = text; }
+function renderPending() {
+  const box = document.getElementById('g-pending');
+  box.innerHTML = '';
+  if (!PENDING.length) {
+    const e = document.createElement('span'); e.className = 'empty';
+    e.textContent = 'No words chosen yet for a new group.'; box.appendChild(e); return;
+  }
+  PENDING.forEach(w => {
+    const c = document.createElement('span'); c.className = 'chip';
+    c.appendChild(document.createTextNode(labelOf(w)));
+    const b = document.createElement('button'); b.textContent = '×'; b.title = 'Remove';
+    b.addEventListener('click', () => { PENDING = PENDING.filter(x => x !== w); renderPending(); renderGroupDropdown(); });
+    c.appendChild(b); box.appendChild(c);
+  });
+}
+function renderGroups() {
+  const list = document.getElementById('g-list');
+  list.innerHTML = '';
+  if (!GROUPS.length) {
+    const e = document.createElement('p'); e.className = 'note'; e.textContent = 'No groups yet.'; list.appendChild(e); return;
+  }
+  GROUPS.forEach(g => {
+    const box = document.createElement('div'); box.className = 'group';
+    const head = document.createElement('div'); head.className = 'group-head';
+    const total = g.members.reduce((s, m) => s + CORPUS_TOTAL[m], 0);
+    const name = document.createElement('strong'); name.textContent = g.name;
+    const info = document.createElement('span'); info.className = 'summary';
+    info.textContent = `${g.members.length} form(s) · ${fmt(total)} occurrences in the corpus`;
+    const del = document.createElement('button'); del.textContent = 'Delete group';
+    del.addEventListener('click', () => { GROUPS = GROUPS.filter(x => x.id !== g.id); applyGroups([]); });
+    head.append(name, info, del);
+    box.appendChild(head);
+    const chips = document.createElement('div'); chips.className = 'chips'; chips.style.marginTop = '6px';
+    g.members.forEach(m => {
+      const c = document.createElement('span'); c.className = 'chip';
+      c.appendChild(document.createTextNode(labelOf(m)));
+      const b = document.createElement('button'); b.textContent = '×'; b.title = 'Remove from group';
+      b.addEventListener('click', () => {
+        g.members = g.members.filter(x => x !== m);
+        if (!g.members.length) GROUPS = GROUPS.filter(x => x.id !== g.id);
+        applyGroups([]);
+      });
+      c.appendChild(b); chips.appendChild(c);
+    });
+    box.appendChild(chips);
+    list.appendChild(box);
+  });
+}
+// after any group change: rebuild the mapping, redraw the lists and both charts
+function applyGroups(messages) {
+  rebuildGroups();
+  renderGroups(); renderPending(); renderGroupDropdown();
+  refresh('r'); refresh('d');
+  if (messages && messages.length) setGroupMsg(messages.join(' · '));
+}
+function addPending(w) {
+  const grp = groupOf(w);
+  if (grp) { setGroupMsg(`"${labelOf(w)}" is already in the group "${grp.name}". Remove it there first.`); return; }
+  if (!PENDING.includes(w)) PENDING.push(w);
+  document.getElementById('g-search').value = '';
+  setGroupMsg('');
+  renderPending(); renderGroupDropdown();
+}
+function renderGroupDropdown() {
+  const dd = document.getElementById('g-dropdown');
+  if (!dd.classList.contains('open')) return;
+  const q = norm(document.getElementById('g-search').value.trim());
+  const cands = [];
+  for (let i = 0; i < V; i++) {
+    if (PENDING.includes(i)) continue;
+    const [g, tr] = DATA.vocab[i];
+    if (q && !((g && norm(g).includes(q)) || norm(tr).includes(q))) continue;
+    cands.push(i);
+  }
+  cands.sort(cmpWords);
+  dd.innerHTML = '';
+  cands.slice(0, 150).forEach(i => {
+    const grp = groupOf(i);
+    const row = document.createElement('div');
+    const a = document.createElement('span'); a.textContent = labelOf(i);
+    const b = document.createElement('span'); b.className = 'c';
+    b.textContent = grp ? `in “${grp.name}”` : `${fmt(CORPUS_TOTAL[i])} occ.`;
+    row.append(a, b);
+    row.addEventListener('mousedown', e => { e.preventDefault(); addPending(i); });
+    dd.appendChild(row);
+  });
+  if (!cands.length) {
+    const e = document.createElement('div'); e.textContent = 'No matching words'; e.style.cursor = 'default'; dd.appendChild(e);
+  }
+}
+function createGroup() {
+  const name = document.getElementById('g-name').value.trim();
+  if (!name) { setGroupMsg('Give the group a name.'); return; }
+  const members = PENDING.filter(m => !groupOf(m));
+  if (!members.length) { setGroupMsg('Choose at least one word that is not already in a group.'); return; }
+  GROUPS.push({ id: V + NEXT_GID++, name, members: [...members] });
+  PENDING = [];
+  document.getElementById('g-name').value = '';
+  applyGroups([]);
+  setGroupMsg(`Created "${name}" with ${members.length} form(s).`);
+}
+function wireGroups() {
+  const input = document.getElementById('g-search');
+  const dd = document.getElementById('g-dropdown');
+  input.addEventListener('focus', () => { dd.classList.add('open'); renderGroupDropdown(); });
+  input.addEventListener('input', () => { dd.classList.add('open'); renderGroupDropdown(); });
+  input.addEventListener('blur', () => dd.classList.remove('open'));
+  document.getElementById('g-create').addEventListener('click', createGroup);
+  document.getElementById('g-pending-clear').addEventListener('click', () => { PENDING = []; renderPending(); renderGroupDropdown(); });
+  document.getElementById('g-export').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(groupsForExport(), null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'word_groups.json'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  document.getElementById('g-import-btn').addEventListener('click', () => document.getElementById('g-import').click());
+  document.getElementById('g-import').addEventListener('change', e => {
+    const file = e.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const obj = JSON.parse(reader.result);
+        if (!obj || !Array.isArray(obj.groups)) throw new Error('expected {"groups": [...]}');
+        const msgs = loadGroups(obj.groups);
+        applyGroups(msgs);
+        setGroupMsg(`Imported ${GROUPS.length} group(s).` + (msgs.length ? ' ' + msgs.join(' · ') : ''));
+      } catch (err) { setGroupMsg('Could not import: ' + err.message); }
+      e.target.value = '';
+    };
+    reader.readAsText(file);
+  });
+}
+
 CHARTS.r = { canvas:'r-canvas', inner:'r-inner', wrap:'r-wrap', chips:'r-chips', search:'r-search', dropdown:'r-dropdown', clear:'r-clear', selected:[], agg:null, chart:null, active:0, shownIds:[] };
 CHARTS.d = { canvas:'d-canvas', inner:'d-inner', wrap:'d-wrap', chips:'d-chips', search:'d-search', dropdown:'d-dropdown', clear:'d-clear', selected:[], agg:null, chart:null, active:0, shownIds:[] };
 
 document.getElementById('genre-search').addEventListener('input', renderGenres);
 document.getElementById('genre-all').addEventListener('click', () => { ALL_GENRES.forEach(i => genreSel.add(i)); renderGenres(); onGenreChange(); });
 document.getElementById('genre-none').addEventListener('click', () => { genreSel.clear(); renderGenres(); onGenreChange(); });
-wireSearch('r'); wireSearch('d');
+wireSearch('r'); wireSearch('d'); wireGroups();
+const initMsgs = loadGroups(DEFAULT_GROUPS);
 document.querySelectorAll('input[name=denom]').forEach(r => r.addEventListener('change', () => {
   if (r.checked) { DENOM_MODE = r.value; refresh('r'); refresh('d'); }
 }));
 document.getElementById('sync').addEventListener('change', e => setSync(e.target.checked));
 renderGenres();
+rebuildGroups(); renderGroups(); renderPending();
+if (initMsgs.length) setGroupMsg(initMsgs.join(' · '));
 refresh('r'); refresh('d');
 window.addEventListener('resize', () => { refresh('r'); refresh('d'); });
 </script>

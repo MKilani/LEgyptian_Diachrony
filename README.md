@@ -35,6 +35,12 @@ python scripts/build.py
 
 `metadata.zip` holds one `metadata_text_<id>.txt` file per text (with `$Date` and `$Genre` lines). `texts.zip` holds one `<id>.xlsx` per text, with columns `translit` and `word_transl`.
 
+## Word groups
+
+Grammatical variants can be merged into one entry (Section 2 of the page). Choose forms in the search box, name the group, and click **Create group**. The group is counted as one word in both graphs, and its occurrences are the sum of its members'.
+
+Groups are kept as (gloss, transliteration) pairs, so they survive rebuilds. To keep them permanently, use **Export groups (JSON)** and save the file as `data/word_groups.json`, then rebuild. The build script embeds that file in the page. A word can belong to only one group. Groups are not saved between visits unless exported.
+
 ## Method
 
 - **Texts:** 5,257. Each text carries its genre (`$Genre`) and its period.
