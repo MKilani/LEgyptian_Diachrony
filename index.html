@@ -37,13 +37,16 @@
   .chartwrap { overflow-x:auto; border:1px solid var(--line); border-radius:8px; padding:6px; }
   .chartinner { position:relative; height:480px; }
   .empty { color:var(--muted); font-size:.9rem; padding:8px 0; }
+  .options { display:flex; flex-wrap:wrap; gap:6px 18px; align-items:center; font-size:.92rem; }
+  .options label { display:inline-flex; gap:6px; align-items:center; cursor:pointer; }
+  .opt-title { color:var(--muted); }
   .ver { color:var(--muted); font-size:.8rem; font-weight:normal; }
   footer.ver { display:block; margin-top:24px; border-top:1px solid var(--line); padding-top:8px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Word frequency by period <small class="ver">v0.1.0</small></h1>
+  <h1>Word frequency by period <small class="ver">v0.2.0</small></h1>
   <p class="lead">Words are entries of the form <em>French gloss : transliteration</em> (e.g. <em>sortir : pr</em>, <em>sortir : prj.t</em>), listed French-first. Every figure on this page is computed in your browser from the per-text word counts. Choose which genres to include, then choose words to plot. Values are the share of a period's tokens (occurrences ÷ tokens in that period), so periods of different sizes can be compared.</p>
 </header>
 
@@ -63,7 +66,18 @@
 </section>
 
 <section>
-  <h2>2. Reigns</h2>
+  <h2>2. Display options</h2>
+  <div class="options">
+    <span class="opt-title">Percentage of</span>
+    <label><input type="radio" name="denom" value="period" checked> all tokens in the period</label>
+    <label><input type="radio" name="denom" value="selected"> the selected words only</label>
+    <label><input type="checkbox" id="sync"> mirror the word selection between graphs 3 and 4</label>
+  </div>
+  <p class="note">"Selected words only" divides each word by the combined occurrences of all words selected in that graph, so the selected words add up to 100% in each column.</p>
+</section>
+
+<section>
+  <h2>3. Reigns</h2>
   <p class="note">Columns are in approximate chronological order. Above each column: number of texts and tokens for the current genre selection. Columns with no tokens are left blank.</p>
   <div class="controls">
     <div class="picker"><input type="search" id="r-search" placeholder="Search and add a word…" autocomplete="off"><div class="dropdown" id="r-dropdown"></div></div>
@@ -74,7 +88,7 @@
 </section>
 
 <section>
-  <h2>3. Dynasties</h2>
+  <h2>4. Dynasties</h2>
   <p class="note">Single dynasties and two-dynasty intervals, interleaved (17e, 17e–18e, 18e, …). Same header and selection behaviour as above.</p>
   <div class="controls">
     <div class="picker"><input type="search" id="d-search" placeholder="Search and add a word…" autocomplete="off"><div class="dropdown" id="d-dropdown"></div></div>
@@ -118,10 +132,19 @@ function aggregate(data, genreSet, kind) {
   }
   return { tokens, texts, wc, total };
 }
-// share of period tokens, in percent; null when the slot has no tokens under this selection
-function shareSeries(agg, wordId) {
+// per slot: total occurrences of the selected words together (the 'selected words' denominator)
+function selectedTotals(agg, selectedIds) {
+  const out = new Array(agg.tokens.length).fill(0);
+  for (const id of selectedIds) {
+    const arr = agg.wc.get(id);
+    if (arr) for (let i = 0; i < out.length; i++) out[i] += arr[i];
+  }
+  return out;
+}
+// share in percent; denom is per-slot (period tokens, or selected-word totals); null when denom is 0
+function shareSeries(agg, wordId, denom) {
   const arr = agg.wc.get(wordId) || new Array(agg.tokens.length).fill(0);
-  const pct = arr.map((c, i) => agg.tokens[i] > 0 ? (c / agg.tokens[i]) * 100 : null);
+  const pct = arr.map((c, i) => denom[i] > 0 ? (c / denom[i]) * 100 : null);
   return { pct, counts: arr };
 }
 /*CORE_END*/
@@ -132,6 +155,8 @@ function shareSeries(agg, wordId) {
 const ALL_GENRES = new Set(DATA.genres.map((_, i) => i));
 const genreSel = new Set(ALL_GENRES);
 const CHARTS = {};
+let DENOM_MODE = 'period';   // 'period' or 'selected'
+let SYNC = false;            // mirror word selection between the two charts
 
 function norm(s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
 function fmt(n) { return n.toLocaleString('en-US'); }
@@ -244,8 +269,11 @@ function refresh(kind) {
   const n = DATA.slots[kind].length;
   document.getElementById(st.inner).style.width = Math.max(document.getElementById(st.wrap).clientWidth, n * 92 + 120) + 'px';
   const chart = ensureChart(kind);
+  const denom = DENOM_MODE === 'selected' ? selectedTotals(st.agg, st.selected) : st.agg.tokens;
+  chart.options.scales.y.title.text = DENOM_MODE === 'selected'
+    ? '% of the selected words in each period' : '% of period tokens';
   chart.data.datasets = st.selected.map((wid, k) => {
-    const s = shareSeries(st.agg, wid);
+    const s = shareSeries(st.agg, wid, denom);
     return {
       label: labelOf(wid), data: s.pct, counts: s.counts,
       borderColor: colorFor(k), backgroundColor: colorFor(k),
@@ -272,7 +300,7 @@ function renderChips(kind) {
     c.appendChild(dot);
     c.appendChild(document.createTextNode(labelOf(wid)));
     const b = document.createElement('button'); b.textContent = '×'; b.title = 'Remove';
-    b.addEventListener('click', () => { st.selected.splice(k, 1); refresh(kind); });
+    b.addEventListener('click', () => { st.selected.splice(k, 1); refresh(kind); syncFrom(kind); });
     c.appendChild(b);
     box.appendChild(c);
   });
@@ -316,12 +344,29 @@ function renderDropdown(kind) {
   st.shownIds = shown.map(s => s[0]);
 }
 
+function syncFrom(kind) {
+  if (!SYNC) return;
+  const other = kind === 'r' ? 'd' : 'r';
+  CHARTS[other].selected = CHARTS[kind].selected.slice();
+  refresh(other);
+}
+function setSync(on) {
+  SYNC = on;
+  if (on) {
+    const union = [...CHARTS.r.selected];
+    for (const id of CHARTS.d.selected) if (!union.includes(id)) union.push(id);
+    CHARTS.r.selected = union; CHARTS.d.selected = union.slice();
+    refresh('r'); refresh('d');
+  }
+}
+
 function addWord(kind, wid) {
   const st = CHARTS[kind];
   if (!st.selected.includes(wid)) st.selected.push(wid);
   const input = document.getElementById(st.search);
   input.value = ''; st.active = 0;
   refresh(kind);
+  syncFrom(kind);
   input.focus();
 }
 
@@ -340,7 +385,7 @@ function wireSearch(kind) {
     else if (e.key === 'Enter' && n) { addWord(kind, st.shownIds[st.active]); }
     else if (e.key === 'Escape') { dd.classList.remove('open'); input.blur(); }
   });
-  document.getElementById(st.clear).addEventListener('click', () => { st.selected = []; refresh(kind); });
+  document.getElementById(st.clear).addEventListener('click', () => { st.selected = []; refresh(kind); syncFrom(kind); });
 }
 
 CHARTS.r = { canvas:'r-canvas', inner:'r-inner', wrap:'r-wrap', chips:'r-chips', search:'r-search', dropdown:'r-dropdown', clear:'r-clear', selected:[], agg:null, chart:null, active:0, shownIds:[] };
@@ -350,10 +395,14 @@ document.getElementById('genre-search').addEventListener('input', renderGenres);
 document.getElementById('genre-all').addEventListener('click', () => { ALL_GENRES.forEach(i => genreSel.add(i)); renderGenres(); onGenreChange(); });
 document.getElementById('genre-none').addEventListener('click', () => { genreSel.clear(); renderGenres(); onGenreChange(); });
 wireSearch('r'); wireSearch('d');
+document.querySelectorAll('input[name=denom]').forEach(r => r.addEventListener('change', () => {
+  if (r.checked) { DENOM_MODE = r.value; refresh('r'); refresh('d'); }
+}));
+document.getElementById('sync').addEventListener('change', e => setSync(e.target.checked));
 renderGenres();
 refresh('r'); refresh('d');
 window.addEventListener('resize', () => { refresh('r'); refresh('d'); });
 </script>
-<footer class="ver">LEgyptian_Diachrony v0.1.0</footer>
+<footer class="ver">LEgyptian_Diachrony v0.2.0</footer>
 </body>
 </html>

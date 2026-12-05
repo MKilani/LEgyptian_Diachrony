@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. Versions follow [semantic versioning](https://semver.org/): MAJOR for changes that alter the data or method, MINOR for new features, PATCH for fixes. The version lives in `VERSION` and is shown on the page.
 
+## 0.2.0
+
+- Display option: percentages can be computed over all tokens in the period (default) or over the combined occurrences of the selected words only, so the selected words sum to 100% in each column.
+- Display option: mirror the word selection between the reign and dynasty graphs (selections are merged when switched on).
+- Options section added; sections renumbered.
+
 ## 0.1.0
 
 - First public version.
